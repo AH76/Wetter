@@ -1881,7 +1881,7 @@
       </div>
       <div id="verifCard" style="background: var(--card-bg); border: 1px solid var(--border); border-radius: 12px; padding: 16px; margin-bottom: 16px;">
         <h3 style="font-size: 15px; font-weight: 700; color: #fff; margin-bottom: 4px;">🏆 Modellstatistik — Prognose gegen Messung</h3>
-        <p style="font-size: 12px; color: var(--text-muted); margin-bottom: 8px;">Täglich wird der erste Abruf je Modell gespeichert (tiefste/höchste Tagestemperatur &amp; Tagesniederschlag für +1 bis +46 Tage) und mit den echten Tagesmesswerten der nächsten DWD-Station verglichen. Treffer = Temperatur-Ung. ≤ 1,2 °C; Regen zählt binär (Tagessumme ≥ 1 mm): richtig = vorhergesagt wie eingetreten (Regen/Regen oder trocken/trocken). Stundenmodelle zählen gegen Tmin/Tmax, die Tagesmittel-Modelle EC46 (46 Tage) und SEAS5 gegen das gemessene Tagesmittel. Läufe aller Geräte fließen in eine gemeinsame Datenbank-Auswertung. Rückwirkend geht das nicht — abgelaufene Prognosen werden nirgends archiviert, nur Messwerte. Die Sammlung startet daher mit dem ersten Abruf. Tipp: Auf einen Spaltenkopf tippen, um die Tabelle danach zu sortieren (erneut tippen kehrt die Richtung um).</p>
+        <p style="font-size: 12px; color: var(--text-muted); margin-bottom: 8px;">Täglich wird der erste Abruf je Modell gespeichert (tiefste/höchste Tagestemperatur &amp; Tagesniederschlag für +1 bis +46 Tage) und mit den echten Tagesmesswerten der nächsten DWD-Station verglichen. Treffer = Temperatur-Ung. ≤ 1,2 °C; Regen zählt binär (Tagessumme ≥ 1 mm): richtig = vorhergesagt wie eingetreten (Regen/Regen oder trocken/trocken). Stundenmodelle zählen gegen Tmin/Tmax, die Tagesmittel-Modelle EC46 (46 Tage) und SEAS5 gegen das gemessene Tagesmittel. Läufe aller Geräte fließen in eine gemeinsame Datenbank-Auswertung. Angezeigt werden immer die Altenburger Werte — vorhandene Daten nur für Altenburg. Rückwirkend geht das nicht — abgelaufene Prognosen werden nirgends archiviert, nur Messwerte. Die Sammlung startet daher mit dem ersten Abruf. Tipp: Auf einen Spaltenkopf tippen, um die Tabelle danach zu sortieren (erneut tippen kehrt die Richtung um).</p>
         <div style="display:flex; gap:6px; flex-wrap:wrap; margin-bottom:8px;">
           <button type="button" class="seas-pill" id="verifExportBtn">💾 Sammlung als JSON sichern</button>
           <button type="button" class="seas-pill" id="verifImportBtn">📂 JSON einlesen</button>
@@ -4568,7 +4568,7 @@
     async function verifDbPushTruth(cache, days) {
       try {
         if (!VERIF_DB_KEY || !cache || !days || !days.length) return;
-        const lk = verifLocKey();
+        const lk = verifShowLocKey();
         const rows = days.filter(d => cache.days[d]).map(d => ({
           loc_key: lk, target_date: d,
           station_id: cache.station ? cache.station.id : null,
@@ -4580,7 +4580,7 @@
     }
     async function verifDbPull(maxDays) {
       if (!VERIF_DB_KEY) return null;
-      const lk = verifLocKey();
+      const lk = verifShowLocKey();
       const cut = verifLocDate(-(maxDays || 90));
       // Wahrheit zuerst (klein): daraus die sinnvolle Lauf-Untergrenze für den
       // Snapshot-Abruf ableiten (ältere Läufe können keine Messtage mehr treffen).
@@ -4635,6 +4635,12 @@
     function verifLocKey() {
       return CURRENT_LOCATION.latitude.toFixed(2) + '_' + CURRENT_LOCATION.longitude.toFixed(2);
     }
+    // Anzeige-Ort der Modellstatistik: immer Altenburg (dort liegen die lange
+    // DB-Historie und die DWD-Messstation), egal welcher Ort gerade eingegeben
+    // ist. Die laufende Sammlung (Snapshots/Push je Abruf) bleibt je Ort aktiv.
+    const VERIF_SHOW = { key: '50.99_12.44', name: 'Altenburg', lat: 50.9876, lon: 12.4368 };
+    function verifShowLocKey() { return VERIF_SHOW.key; }
+    function verifShowLocName() { return VERIF_SHOW.name; }
     function verifRead(key) {
       try { const s = localStorage.getItem(key); return s ? JSON.parse(s) : {}; } catch (e) { return {}; }
     }
@@ -4746,7 +4752,7 @@
     async function verifDbPullStats() {
       try {
         if (!VERIF_DB_KEY) return null;
-        const r = await verifDbGet(VERIF_DB_URL + '/verif_lead_stats?loc_key=eq.' + encodeURIComponent(verifLocKey()) + '&select=model_id,lead,n,tmax,tmin,tmax_b,tmin_b,tmax_h,tmin_h,fmax,omax,fmin,omin,pn,prec_h,rf,ro,tp&limit=10000');
+        const r = await verifDbGet(VERIF_DB_URL + '/verif_lead_stats?loc_key=eq.' + encodeURIComponent(verifShowLocKey()) + '&select=model_id,lead,n,tmax,tmin,tmax_b,tmin_b,tmax_h,tmin_h,fmax,omax,fmin,omin,pn,prec_h,rf,ro,tp&limit=10000');
         if (!r.ok) return null;
         const agg = {};
         for (const x of (await r.json())) {
@@ -4763,8 +4769,9 @@
       } catch (e) { return null; }
     }
     async function fetchVerifTruth(needDates) {
-      const st = nearestDwdStation(CURRENT_LOCATION.latitude, CURRENT_LOCATION.longitude);
-      const key = 'verifTruth_v1_' + verifLocKey();
+      // Immer Altenburg: Station, Speicher und Abruf gehören zum Anzeige-Ort.
+      const st = nearestDwdStation(VERIF_SHOW.lat, VERIF_SHOW.lon);
+      const key = 'verifTruth_v1_' + verifShowLocKey();
       const cache = verifRead(key);
       cache.days = cache.days || {};
       if (st) cache.station = { name: st.name, km: Math.round(st.km * 10) / 10, id: st.id };
@@ -4779,8 +4786,8 @@
       const added = [];
       for (const [from, to] of blocks.slice(0, 12)) {        try {
           const u = new URL('https://api.brightsky.dev/weather');
-          u.searchParams.set('lat', st ? st.lat.toFixed(4) : CURRENT_LOCATION.latitude.toFixed(4));
-          u.searchParams.set('lon', st ? st.lon.toFixed(4) : CURRENT_LOCATION.longitude.toFixed(4));
+          u.searchParams.set('lat', st ? st.lat.toFixed(4) : VERIF_SHOW.lat.toFixed(4));
+          u.searchParams.set('lon', st ? st.lon.toFixed(4) : VERIF_SHOW.lon.toFixed(4));
           u.searchParams.set('date', from);
           // Bright-Sky-Eigenheit: Der last_date-Tag liefert nur den 00:00-Wert.
           // Daher einen Tag weiter fassen, damit auch `to` voll (24 h) ankommt.
@@ -5097,13 +5104,13 @@
           app: 'wetter-altenburg-verifikation', version: 1,
           standort: { name: CURRENT_LOCATION.name, lat: CURRENT_LOCATION.latitude, lon: CURRENT_LOCATION.longitude },
           exportiert: new Date().toISOString(),
-          snapshots: verifRead('verifSnaps_v1_' + verifLocKey()),
-          messwerte: verifRead('verifTruth_v1_' + verifLocKey())
+          snapshots: verifRead('verifSnaps_v1_' + verifShowLocKey()),
+          messwerte: verifRead('verifTruth_v1_' + verifShowLocKey())
         };
         const blob = new Blob([JSON.stringify(data)], { type: 'application/json' });
         const a = document.createElement('a');
         a.href = URL.createObjectURL(blob);
-        a.download = 'wetter-verifikation-' + verifLocKey() + '.json';
+        a.download = 'wetter-verifikation-' + verifShowLocKey() + '.json';
         document.body.appendChild(a); a.click();
         setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 500);
       } catch (e) {}
@@ -5114,7 +5121,7 @@
         try {
           const data = JSON.parse(rd.result);
           if (!data || typeof data !== 'object' || !data.snapshots) throw new Error('leer');
-          const ks = 'verifSnaps_v1_' + verifLocKey(), kt = 'verifTruth_v1_' + verifLocKey();
+          const ks = 'verifSnaps_v1_' + verifShowLocKey(), kt = 'verifTruth_v1_' + verifShowLocKey();
           const snaps = verifRead(ks), truth = verifRead(kt);
           for (const [run, models] of Object.entries(data.snapshots)) {
             if (!/^\d{4}-\d{2}-\d{2}$/.test(run)) continue;
@@ -5172,7 +5179,7 @@
           if (imB) imB.onclick = () => { if (imF) imF.click(); };
           if (imF) imF.onchange = () => { if (imF.files && imF.files[0]) { verifImportFile(imF.files[0]); imF.value = ''; } };
         }
-        const snaps = verifRead('verifSnaps_v1_' + verifLocKey());
+        const snaps = verifRead('verifSnaps_v1_' + verifShowLocKey());
         // Geteilte Läufe aus der Datenbank dazu mischen (lokal gewinnt bei Gleichstand).
         // Mit Langzeit-Sicht: Roh-Läufe NICHT dazu mischen (stecken schon in der
         // Sicht); nur die Wahrheit wird ergänzt. Ohne Sicht: bisheriges Verhalten.
@@ -5199,7 +5206,7 @@
             sharedRuns = Object.keys(remote.snaps).length;
           }
           if (remote) {
-            const tk = 'verifTruth_v1_' + verifLocKey();
+            const tk = 'verifTruth_v1_' + verifShowLocKey();
             const tc = verifRead(tk);
             tc.days = tc.days || {};
             let wrote = false;
@@ -5245,7 +5252,7 @@
         const pairs = finalizeVerifAgg(agg);
         verifLastAgg = agg;
         try {
-          const vlk = verifLocKey();
+          const vlk = verifShowLocKey();
           if (verifLineLoc !== vlk) { verifLineLoc = vlk; verifLineSel = null; }
           if (!Array.isArray(verifLineSel)) verifLineSel = verifLineRank(agg).map(r => r.mid);
           else verifLineSel = verifLineSel.filter(m => agg[m]);
@@ -5253,11 +5260,11 @@
         const stName = truth.station ? `${truth.station.name} (${String(truth.station.km).replace('.', ',')} km)` : 'DWD-Station';
         const since = runs.length ? runs[0].split('-').reverse().join('.') : '–';
         if (!pairs) {
-          stEl.textContent = `Sammle seit ${since} · ${runs.length} ${runs.length === 1 ? 'Prognoselauf' : 'Prognoseläufe'}${sharedTxt} · Wahrheit: ${stName}. Sobald die ersten Zieltage von morgen an als Messung vorliegen, erscheint hier die Rangliste.`;
+          stEl.textContent = `Sammle seit ${since} · ${runs.length} ${runs.length === 1 ? 'Prognoselauf' : 'Prognoseläufe'}${sharedTxt} · Wahrheit: ${stName}. Vorhandene Daten nur für ${verifShowLocName()}. Sobald die ersten Zieltage von morgen an als Messung vorliegen, erscheint hier die Rangliste.`;
           tEl.innerHTML = '';
           return;
         }
-        stEl.textContent = `Sammle seit ${since} · ` + (useView && !runs.length ? 'geteilte Sammlung' : `${runs.length} ${runs.length === 1 ? 'Prognoselauf' : 'Prognoseläufe'}`) + `${sharedTxt} · Wahrheit: DWD-Station ${stName} (Tmin/Tmax/Niederschlagssumme je Tag).`;
+        stEl.textContent = `Sammle seit ${since} · ` + (useView && !runs.length ? 'geteilte Sammlung' : `${runs.length} ${runs.length === 1 ? 'Prognoselauf' : 'Prognoseläufe'}`) + `${sharedTxt} · Wahrheit: DWD-Station ${stName} (Tmin/Tmax/Niederschlagssumme je Tag). Vorhandene Daten nur für ${verifShowLocName()}.`;
         // Tabelle 1: bestes Modell je Vorhersagezeit (Tag für Tag bis +16)
         const best1rows = [];
         for (let lead = 1; lead <= VERIF_MAX_LEAD; lead++) {
@@ -5339,7 +5346,7 @@
         totals.forEach((t, i) => { t.rank = i; });
         // Treffsicherstes Modell merken (für die Tagesvorhersage-Badge).
         try { const bt = totals.find(t => t.rank === 0); verifBestOverall = bt ? { label: bt.lab, mTemp: bt.mTemp, n: bt.n, mid: bt.mid } : null; } catch (e) {}
-        try { if (verifBestOverall) verifWrite('verifBest_v1_' + verifLocKey(), verifBestOverall); } catch (e) {}
+        try { if (verifBestOverall) verifWrite('verifBest_v1_' + verifShowLocKey(), verifBestOverall); } catch (e) {}
         // Trefferquoten-Tabellen bleiben als Nachweis bestehen.
         const sb2 = verifSort.tot || { k: 'mTemp', d: 1 };
         totals.sort((a, b) => verifCmp(sb2.k === 'model' ? a.lab : a[sb2.k], sb2.k === 'model' ? b.lab : b[sb2.k], sb2.d));
@@ -8422,7 +8429,7 @@
         }
         let bestBullet = '';
         try {
-          const vb = (verifBestOverall && verifBestOverall.label) ? verifBestOverall : (() => { try { const s = verifRead('verifBest_v1_' + verifLocKey()); return (s && s.label) ? s : null; } catch (e2) { return null; } })();
+          const vb = (verifBestOverall && verifBestOverall.label) ? verifBestOverall : (() => { try { const s = verifRead('verifBest_v1_' + verifShowLocKey()); return (s && s.label) ? s : null; } catch (e2) { return null; } })();
           if (vb) {
             bestBullet = `<div class="trend-bullet-item best"><span>🏆</span><div><strong>Gemessen am besten:</strong> ${vb.label} — treffsicherstes Modell im Langzeitvergleich (Ø-Ung. ${deFmt(vb.mTemp)} °C aus ${vb.n} Prüftagen)</div></div>`;
           }
@@ -8449,7 +8456,7 @@
         let windFrom = dirMean(allDayDirX, allDayDirY);
         try {
           let bestMid = (verifBestOverall && verifBestOverall.mid) || null;
-          if (!bestMid) { try { const _s = verifRead('verifBest_v1_' + verifLocKey()); if (_s && _s.mid) bestMid = _s.mid; } catch (e2) {} }
+          if (!bestMid) { try { const _s = verifRead('verifBest_v1_' + verifShowLocKey()); if (_s && _s.mid) bestMid = _s.mid; } catch (e2) {} }
           const _bm = bestMid ? targetModels.find(m => m.id === bestMid) : null;
           if (_bm) {
             const _bW = [], _bG = [], _bX = [], _bY = [];
