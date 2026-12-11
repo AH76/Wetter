@@ -1325,6 +1325,15 @@
     html.app-lock .model-grid label { min-width: 0; }
     html.app-lock .model-grid label > span { white-space: normal; overflow-wrap: anywhere; }
     html.app-lock .cookie-actions { flex-direction: row; }
+    /* Kopf-Pille (Gemessen/Aktuell) + Stations-Knöpfe + Sonne/Mond: einzeilig, seitlich wischbar
+       (!important nötig: HTML setzt display/flex-wrap inline) */
+    html.app-lock #currentWeatherPill { flex-wrap: nowrap !important; overflow-x: auto !important; max-width: 100% !important; justify-content: flex-start !important; scrollbar-width: none; }
+    html.app-lock #currentWeatherPill::-webkit-scrollbar { display: none; }
+    html.app-lock #currentWeatherPill > span { flex-shrink: 0; white-space: nowrap; }
+    html.app-lock body:not(.gross) #currentWeatherPill { font-size: 13px !important; }
+    html.app-lock body:not(.gross) #stationModeRow { flex-wrap: nowrap !important; }
+    html.app-lock body:not(.gross) #stationModeRow .station-mode-pill { white-space: nowrap; flex-shrink: 0; }
+    html.app-lock body:not(.gross) #sunMoonLine { white-space: nowrap; overflow-x: auto; scrollbar-width: none; max-width: 100%; font-size: 12px; }
 
     /* ===== Variante B: Wetter-App-Look (reine Optik, kein Inhalt geändert) ===== */
     body {
