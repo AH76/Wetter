@@ -1308,6 +1308,10 @@
     html.app-lock .status-bar { flex-direction: row; align-items: center; }
     html.app-lock .status-bar > div { min-width: 0; }
     html.app-lock .cookie-actions { flex-direction: row; }
+    /* Tabs: eine scrollbare Reihe (Navigation, kein Inhalt) */
+    html.app-lock .view-switch { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+    html.app-lock .view-switch::-webkit-scrollbar { display: none; }
+    html.app-lock .tab-btn { flex: 0 0 auto; white-space: nowrap; }
     /* Stations-Knöpfe + Sonne/Mond passen einzeilig in die Breite */
     html.app-lock body:not(.gross) #stationModeRow { flex-wrap: nowrap !important; }
     html.app-lock body:not(.gross) #stationModeRow .station-mode-pill { white-space: nowrap; flex-shrink: 0; }
@@ -3969,13 +3973,13 @@
         }, 8000);
       } catch (e) {}
     }
-    async function loadRadarDwdChunks(jobs, tz, token, px) {
+    async function loadRadarDwdChunks(jobs, tz, token, px, onOne) {
       // 3er-Portionen (der Server drosselt bei Vollparallelität; größere
       // Portionen liefen zu oft ins Timeout); false bei Ablösung.
       for (let s = 0; s < jobs.length; s += 3) {
         if (token !== radarLoadToken) return false;
         const chunk = jobs.slice(s, s + 3);
-        await Promise.all(chunk.map(async f => { f.entry = await radarDwdEntry({ iso: f.iso }, tz, undefined, px || 640); }));
+        await Promise.all(chunk.map(async f => { f.entry = await radarDwdEntry({ iso: f.iso }, tz, undefined, px || 640); try { if (onOne) onOne(); } catch (e) {} }));
       }
       return token === radarLoadToken;
     }
@@ -4075,25 +4079,34 @@
         } catch (e) {}
         if (token !== radarLoadToken) return 'retry';
       }
-      // Zukunft: +30...+120 Min in 30-Min-Schritten (4 statt 12 Bilder).
+      // Zukunft: +15...+120 Min in 15-Min-Schritten (8 Slots — der DWD liefert
+      // Zukunfts-Slots lückenhaft, bei nur 4 Zielzeiten ging öfter alles leer aus).
       const base = Math.floor(Date.now() / 600000) * 600000;
       const futJobs = [];
-      for (let m = 30; m <= 120; m += 30) {
+      for (let m = 15; m <= 120; m += 15) {
         futJobs.push({ time: Math.round((base + m * 60000) / 1000), path: null, kind: 'dwd', iso: new Date(base + m * 60000).toISOString(), past: false, entry: null });
       }
       const countyP = loadRadarCounty(lat, lon);
       const prog = done => { const st = $('#radarStatus'); if (st) st.textContent = '⏳ DWD-Vorhersage lädt … (' + done + ' von ' + futJobs.length + ') — Vergangenheit schon nutzbar'; };
       prog(0);
-      if (!await loadRadarDwdChunks(futJobs, tz, token, 384)) return 'retry';
+      let doneCount = 0;
+      const tick = () => { doneCount++; prog(doneCount); };
+      if (!await loadRadarDwdChunks(futJobs, tz, token, 384, tick)) return 'retry';
       await countyP;
       if (token !== radarLoadToken) return 'retry';
       const missing = futJobs.filter(f => !f.entry || !f.entry.img);
       if (missing.length) {
+        // Fehlende Slots haben oft nur DIESE Minute nicht (lückenhaftes Nowcast):
+        // einmalig um +5 Min verschoben nachladen statt dieselbe Lücke zu wiederholen.
         await new Promise(r => setTimeout(r, 800));
         if (token !== radarLoadToken) return 'retry';
         const bbox = radarGridBbox3857(tz);
-        for (const f of missing) delete radarDwdCache[radarDwdUrl(f.iso, 384, 384, bbox)];
-        if (!await loadRadarDwdChunks(missing, tz, token, 384)) return 'retry';
+        for (const f of missing) {
+          delete radarDwdCache[radarDwdUrl(f.iso, 384, 384, bbox)];
+          const t2 = f.time * 1000 + 5 * 60000;
+          f.time = Math.round(t2 / 1000); f.iso = new Date(t2).toISOString();
+        }
+        if (!await loadRadarDwdChunks(missing, tz, token, 384, () => prog(futJobs.length))) return 'retry';
       }
       if (token !== radarLoadToken) return 'retry';
       mergeRadarDwdJobs(rvFrames && rvFrames.length ? rvFrames : [], futJobs);
@@ -4109,12 +4122,12 @@
       return true;
     }
     async function loadRadarFutureDwd() {
-      // +30 bis +120 Min in 30-Min-Schritten (schnell); nur lieferbare Frames behalten.
+      // +15 bis +120 Min in 15-Min-Schritten (schnell); nur lieferbare Frames behalten.
       const out = [];
       const base = Math.floor(Date.now() / 600000) * 600000;
       const tz = Math.min(radarZoom, 7);
       const jobs = [];
-      for (let m = 30; m <= 120; m += 30) {
+      for (let m = 15; m <= 120; m += 15) {
         const iso = new Date(base + m * 60000).toISOString();
         jobs.push({ time: Math.round((base + m * 60000) / 1000), path: null, kind: 'dwd', iso });
       }
