@@ -1299,11 +1299,24 @@
 
     /* ---------- App/Handy: wieder nebeneinander (User-Wunsch; Desktop/Rest unverändert) ---------- */
     /* Gilt nur mit html.app-lock (= installierte App oder Handy-Browser).
-       Container/Karten bleiben gestapelt (sonst wird Text gequetscht),
-       nur die Inhalte darin liegen wieder nebeneinander. */
+       Karten/Titel bleiben gestapelt (lange Texte brauchen die volle Breite),
+       die Daten darin liegen wieder nebeneinander. */
+    html.app-lock .trend-grid { display: flex; flex-wrap: nowrap; overflow-x: auto; scroll-snap-type: x mandatory; -webkit-overflow-scrolling: touch; }
+    html.app-lock .trend-grid .trend-card { flex: 0 0 84%; scroll-snap-align: start; min-width: 0; }
     html.app-lock .trend-stat-row { grid-template-columns: repeat(4, 1fr); }
     html.app-lock .trend-stat-chip { min-width: 0; }
+    html.app-lock .status-bar { flex-direction: row; align-items: center; }
+    html.app-lock .status-bar > div { min-width: 0; }
+    html.app-lock .chart-container .chart-hud { flex-direction: row; align-items: center; gap: 8px; }
+    html.app-lock #h24Hud { flex-direction: row; align-items: center; gap: 8px; padding: 8px 10px; }
+    html.app-lock #h24Hud .hud-left { flex-shrink: 0; gap: 6px; }
+    html.app-lock #h24Hud .hud-3rows { width: auto; flex: 1 1 auto; min-width: 0; }
     html.app-lock #h24Hud .hud-row { white-space: nowrap; overflow-x: auto; overflow-y: hidden; }
+    /* Kompakt, damit Datum + Werte in eine Zeile passen (Groß-Modus ausgenommen) */
+    html.app-lock body:not(.gross) #h24Hud .hud-date-block { font-size: 11px; }
+    html.app-lock body:not(.gross) #h24Hud .hud-date { font-size: 10px; }
+    html.app-lock body:not(.gross) #h24Hud .hud-time-pill { font-size: 12px; padding: 3px 8px; }
+    html.app-lock body:not(.gross) #h24Hud .hud-3rows .hud-row { font-size: 12.5px; line-height: 1.4; }
     html.app-lock .h24sub .chart-hud.h24val .hud-row { white-space: nowrap; overflow-x: auto; overflow-y: hidden; }
     html.app-lock .view-switch { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
     html.app-lock .view-switch::-webkit-scrollbar { display: none; }
