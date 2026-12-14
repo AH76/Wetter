@@ -3,6 +3,6 @@
   "namespace": "wetter-altenburg",
   "key": "besucher",
   "besucher_gesamt": 12,
-  "aktualisiert": "2026-12-13T17:37:18Z",
+  "aktualisiert": "2026-12-14T19:10:17Z",
   "hinweis": "Wird automatisch per GitHub Action aus dem Live-Zähler aktualisiert."
 }
