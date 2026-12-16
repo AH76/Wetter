@@ -536,7 +536,7 @@
       padding: 5px 8px;
       font-size: 10px;
     }
-    .trend-stat-chip span:first-child {
+    .trend-stat-chip > span:first-child {
       display: block;
       color: var(--text-muted);
       font-size: 9px;
@@ -1321,10 +1321,23 @@
        (wer größer will, nutzt Pinch-Zoom). Nebeneinander nur wo es Platz hat. */
     html.app-lock .trend-stat-row { grid-template-columns: repeat(4, 1fr); }
     @media (max-width: 600px) {
-      .trend-stat-row, html.app-lock .trend-stat-row { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-      .trend-stat-chip { min-width: 0; }
-      .trend-stat-chip:last-child:nth-child(odd) { grid-column: 1 / -1; }
+      html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+      .trend-stat-row, html.app-lock .trend-stat-row {
+        grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 3px;
+      }
+      .trend-stat-chip { min-width: 0; padding: 4px 2px; line-height: 1.25; }
+      .trend-stat-chip > span:first-child { font-size: 9px; }
+      .trend-stat-chip > span:nth-child(2) { font-size: 9px; }
+      .trend-stat-chip .trend-label-wide { display: none; }
+      .trend-stat-chip .trend-label-short { display: inline; }
+      .trend-stat-chip .trend-degree-avg { display: inline; font-size: inherit; }
+      .trend-stat-chip .trend-inline-icon { gap: 2px !important; }
+      .trend-stat-chip .trend-inline-icon svg { width: 9px; }
+      .trend-stat-chip .trend-wind-values .trend-gust { display: block; }
+      .trend-stat-chip .trend-wind-direction { gap: 2px !important; flex-wrap: wrap; }
+      .trend-stat-chip .trend-wind-direction svg { width: 20px; height: 20px; }
     }
+    .trend-label-short { display: none; }
     html.app-lock .trend-stat-chip { min-width: 0; }
     html.app-lock .model-grid { grid-template-columns: repeat(2, 1fr); min-width: 0; }
     html.app-lock .model-grid label { min-width: 0; }
@@ -11734,11 +11747,11 @@ return function (payload) { const img = new JpxImage(); img.parse(payload); retu
 
               <div class="trend-stat-row">
                 <div class="trend-stat-chip">
-                  <span>🌡️ Temperatur (Min / Ø / Max)</span>
-                  <span>${Math.round(d.minTemp)}° · <span style="color:#fde68a;">Ø ${d.avgTemp.toFixed(1)}°</span> · ${Math.round(d.maxTemp)}°</span>
+                  <span title="🌡️ Temperatur (Min / Ø / Max)"><span class="trend-label-wide">🌡️ Temperatur (Min / Ø / Max)</span><span class="trend-label-short">🌡️ Temp.</span></span>
+                  <span>${Math.round(d.minTemp)}° · <span class="trend-degree-avg" style="color:#fde68a;">Ø&nbsp;${d.avgTemp.toFixed(1)}°</span> · ${Math.round(d.maxTemp)}°</span>
                 </div>
                 <div class="trend-stat-chip">
-                  <span>☁️ Wolken (Ø / H·M·T)</span>
+                  <span title="☁️ Wolken (Ø / H·M·T)"><span class="trend-label-wide">☁️ Wolken (Ø / H·M·T)</span><span class="trend-label-short">☁️ Wolken</span></span>
                   <span title="Tiefe: ${d.lowAvg}% · Mittlere: ${d.midAvg}% · Hohe: ${d.highAvg}%">Ø ${d.avgCover}%</span>
                   <div style="display:flex; flex-direction:column; gap:2px; margin-top:3px; font-family:monospace; font-size:9px; color:#cbd5e1;">
                     <div style="display:flex; align-items:center; gap:4px;" title="Hohe Wolken: ${d.highAvg}%"><svg width="26" height="14" viewBox="0 0 28 14" style="flex:none;" aria-hidden="true"><g stroke="#fbbf24" stroke-width="1.7" fill="none" stroke-linecap="round"><path d="M2 4.5 Q8 2 14 4.5 T26 3.5"/><path d="M4 8.5 Q10 6 16 8.5 T25 7.5"/><path d="M8 12.5 Q14 10.5 20 12"/></g></svg><span>${d.highAvg}%</span></div>
@@ -11747,7 +11760,7 @@ return function (payload) { const img = new JpxImage(); img.parse(payload); retu
                   </div>
                 </div>
                 <div class="trend-stat-chip" style="${d.hasFog ? 'background:rgba(88,28,135,0.4); border-color:rgba(168,85,247,0.4);' : ''}">
-                  <span>🌫️ Nebel-Prognose</span>
+                  <span title="🌫️ Nebel-Prognose"><span class="trend-label-wide">🌫️ Nebel-Prognose</span><span class="trend-label-short">🌫️ Nebel</span></span>
                   <span style="${d.hasFog ? 'color:#fde047; font-weight:700;' : ''}">${d.hasFog ? '🌫️ Nebel möglich' : 'Kein Nebel'}</span>
                   <svg viewBox="0 0 96 24" style="width:100%; height:20px; display:block; margin-top:3px;" role="img" aria-label="${d.hasFog ? 'Nebel möglich' : 'Kein Nebel'}">
                     <g fill="none" stroke="${fogCol}" stroke-width="3" stroke-linecap="round" opacity="${d.hasFog ? '1' : '0.9'}">
@@ -11758,21 +11771,21 @@ return function (payload) { const img = new JpxImage(); img.parse(payload); retu
                   </svg>
                 </div>
                 <div class="trend-stat-chip">
-                  <span>💧 Taupunkt (Ø)</span>
-                  <span style="display:inline-flex; align-items:center; gap:6px;">${d.avgDew !== null ? `<svg width="13" height="17" viewBox="0 0 20 26" style="flex:none;"><defs><clipPath id="${dewId}"><path d="M10 1.5 C10 1.5 2.5 12 2.5 16.5 a7.5 7.5 0 0 0 15 0 C17.5 12 10 1.5 10 1.5 Z"/></clipPath></defs><rect x="0" y="${dewY}" width="20" height="26" fill="#38bdf8" opacity="0.85" clip-path="url(#${dewId})"/><path d="M10 1.5 C10 1.5 2.5 12 2.5 16.5 a7.5 7.5 0 0 0 15 0 C17.5 12 10 1.5 10 1.5 Z" fill="rgba(56,189,248,0.12)" stroke="#38bdf8" stroke-width="1.6"/></svg>` : ''}${d.avgDew !== null ? 'Ø ' + d.avgDew.toFixed(1) + '°' : '—'}</span>
+                  <span title="💧 Taupunkt (Ø)"><span class="trend-label-wide">💧 Taupunkt (Ø)</span><span class="trend-label-short">💧 Taupunkt</span></span>
+                  <span class="trend-inline-icon" style="display:inline-flex; align-items:center; gap:6px;">${d.avgDew !== null ? `<svg width="13" height="17" viewBox="0 0 20 26" style="flex:none;"><defs><clipPath id="${dewId}"><path d="M10 1.5 C10 1.5 2.5 12 2.5 16.5 a7.5 7.5 0 0 0 15 0 C17.5 12 10 1.5 10 1.5 Z"/></clipPath></defs><rect x="0" y="${dewY}" width="20" height="26" fill="#38bdf8" opacity="0.85" clip-path="url(#${dewId})"/><path d="M10 1.5 C10 1.5 2.5 12 2.5 16.5 a7.5 7.5 0 0 0 15 0 C17.5 12 10 1.5 10 1.5 Z" fill="rgba(56,189,248,0.12)" stroke="#38bdf8" stroke-width="1.6"/></svg>` : ''}${d.avgDew !== null ? 'Ø ' + d.avgDew.toFixed(1) + '°' : '—'}</span>
                 </div>
                 <div class="trend-stat-chip">
-                  <span>🌧️ Regenrisiko</span>
+                  <span title="🌧️ Regenrisiko"><span class="trend-label-wide">🌧️ Regenrisiko</span><span class="trend-label-short">🌧️ Regen</span></span>
                   <span>max. ${d.maxRain}%</span>
                 </div>
                 <div class="trend-stat-chip">
-                  <span>☀️ Sonnenschein</span>
-                  <span>~${d.sunHours} Std.</span>
+                  <span title="☀️ Sonnenschein"><span class="trend-label-wide">☀️ Sonnenschein</span><span class="trend-label-short">☀️ Sonne</span></span>
+                  <span>~${d.sunHours}&nbsp;Std.</span>
                 </div>
                 <div class="trend-stat-chip">
-                  <span>💨 Wind · ${d.windSrc}</span>
-                  <span>${Math.round(d.windMax)} km/h${d.gustMax !== null ? ' · Böen ' + Math.round(d.gustMax) : ''}</span>
-                  <div style="display:flex; align-items:center; gap:6px; margin-top:3px;" title="Hauptwindrichtung ${wCompass} · ${d.windSrc}">
+                  <span title="💨 Wind · ${d.windSrc}"><span class="trend-label-wide">💨 Wind · ${d.windSrc}</span><span class="trend-label-short">💨 Wind</span></span>
+                  <span class="trend-wind-values">${Math.round(d.windMax)}&nbsp;km/h${d.gustMax !== null ? `<span class="trend-gust"> · Böen&nbsp;${Math.round(d.gustMax)}</span>` : ''}</span>
+                  <div class="trend-wind-direction" style="display:flex; align-items:center; gap:6px; margin-top:3px;" title="Hauptwindrichtung ${wCompass} · ${d.windSrc}">
                     ${wArrow}
                     <span style="font-family:monospace; font-size:9px; color:#5eead4;">${wCompass}</span>
                   </div>
