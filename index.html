@@ -10496,8 +10496,8 @@ return function (payload) { const img = new JpxImage(); img.parse(payload); retu
         TLo = new Array(L); THi = new Array(L);
         for (let j = 0; j < L; j++) {
           const a = valsAt('temperature_2m', j);
-          TLo[j] = a.length ? Math.min(...a) : null;
-          THi[j] = a.length ? Math.max(...a) : null;
+          TLo[j] = a.length >= 2 ? Math.min(...a) : null;
+          THi[j] = a.length >= 2 ? Math.max(...a) : null;
         }
         WD = []; WC = []; WW = []; WWN = []; WWT = [];
         // Konsens-Richtung (Kreismittel) + Konsens-Wetterlage (häufigster Code) für Symbole/Pfeile
@@ -10614,7 +10614,9 @@ return function (payload) { const img = new JpxImage(); img.parse(payload); retu
       const a = getTimestampParts(h24Data[0].time), b = getTimestampParts(h24Data[h24Data.length - 1].time);
       const sub = $('#h24Range');
       const mixNote = (h24Model === H24_MEAN_ID && h24Data.some(h => Number.isFinite(h.wet) && h.wet >= 0.25 && h.wet <= 0.75)) ? ' · 🌦️ = Modelle uneinig (Regen möglich)' : '';
-      if (sub && a && b) sub.textContent = `${a.weekday}, ${a.time} Uhr → ${b.weekday}, ${b.time} Uhr · ${curLabel}${mixNote}`;
+      const spreadNote = h24Model !== H24_MEAN_ID ? '' : h24Data.some(h => Number.isFinite(h.tlo)) ? ' · Goldband: Temperatur Min–Max' : ' · Keine Modellspannweite (zu wenige Daten)';
+      const cacheNote = forecast._fromCache ? ' · Gespeicherter Stand: ' + new Date(forecast._fetchedAt).toLocaleString('de-DE', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : '';
+      if (sub && a && b) sub.textContent = `${a.weekday}, ${a.time} Uhr → ${b.weekday}, ${b.time} Uhr · ${curLabel}${mixNote}${spreadNote}${cacheNote}`;
       const ttl = $('#h24Title');
       if (ttl) ttl.textContent = h24Model === H24_MEAN_ID ? '🕐 24-Stunden-Verlauf — Konsens aller Modelle' : `🕐 24-Stunden-Verlauf — ${curLabel}`;
 
@@ -10710,12 +10712,21 @@ return function (payload) { const img = new JpxImage(); img.parse(payload); retu
       } catch (e) {}
       // Konsens-Streuband (Min–Max aller Modelle) hinter der Linie
       if (h24Model === H24_MEAN_ID) {
-        const loA = h24Ffill(h24Data.map(h => h.tlo)), hiA = h24Ffill(h24Data.map(h => h.thi));
-        if (loA.some(Number.isFinite) && hiA.some(Number.isFinite)) {
-          const bandD = 'M ' + hiA.map((v, i) => `${X(i).toFixed(1)},${TY(v).toFixed(1)}`).join(' L ')
-            + ' L ' + loA.map((d, i) => `${X(n - 1 - i).toFixed(1)},${TY(loA[n - 1 - i]).toFixed(1)}`).join(' L ') + ' Z';
-          m += `<path d="${bandD}" fill="#f59e0b" fill-opacity="0.16"/>`;
-        }
+        let segment = [];
+        const drawBand = () => {
+          if (!segment.length) return;
+          const point = (i, key) => X(i).toFixed(1) + ',' + TY(h24Data[i][key]).toFixed(1);
+          const top = segment.map(i => point(i, 'thi')).join(' L ');
+          const bottom = segment.slice().reverse().map(i => point(i, 'tlo')).join(' L ');
+          if (segment.length === 1) {
+            m += '<path data-temp-spread="1" d="M ' + top + ' L ' + bottom + '" stroke="#fbbf24" stroke-width="2"/>';
+          } else {
+            m += '<path data-temp-spread="1" d="M ' + top + ' L ' + bottom + ' Z" fill="#f59e0b" fill-opacity="0.32" stroke="#fbbf24" stroke-opacity="0.65" stroke-width="1"><title>Temperaturspannweite der Modelle (Min–Max)</title></path>';
+          }
+          segment = [];
+        };
+        h24Data.forEach((h, i) => { if (Number.isFinite(h.tlo) && Number.isFinite(h.thi)) segment.push(i); else drawBand(); });
+        drawBand();
       }
       m += `<path d="${line(temps, TY)}" fill="none" stroke="#ef4444" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/>`;
       // DWD-Nowcast (15-min RUC) auf die Achse projiziert, gepunktet
@@ -13530,6 +13541,27 @@ return function (payload) { const img = new JpxImage(); img.parse(payload); retu
       } catch (e) {}
       return fetch(url);
     }
+    const FORECAST_CACHE_KEY = 'multiModelForecast_v1';
+    const FORECAST_CACHE_MAX_AGE = 12 * 3600000;
+    function usableForecastCache(data, key) {
+      if (!data || data._loc !== key || !Number.isFinite(data._fetchedAt) || Date.now() - data._fetchedAt > FORECAST_CACHE_MAX_AGE) return false;
+      const times = data.hourly?.time;
+      if (!Array.isArray(times)) return false;
+      const hour = getCurrentLocalHourIso(data.utc_offset_seconds || 0);
+      const start = times.findIndex(t => typeof t === 'string' && t.startsWith(hour));
+      if (start < 0 || times.length - start < 24) return false;
+      return MODELS.filter(m => data.hourly['temperature_2m_' + m.id]?.slice(start, start + 24).some(Number.isFinite)).length >= 2;
+    }
+    function readForecastCache(key) {
+      try {
+        const data = JSON.parse(storeGet(FORECAST_CACHE_KEY));
+        return usableForecastCache(data, key) ? data : null;
+      } catch (e) { return null; }
+    }
+    function saveForecastCache(data) {
+      if (!usableForecastCache(data, data?._loc)) return;
+      try { storeSet(FORECAST_CACHE_KEY, JSON.stringify(data)); } catch (e) {}
+    }
     let forecastRunId = 0;
     async function loadForecastMain() {
       if (loading) return;
@@ -13565,13 +13597,13 @@ return function (payload) { const img = new JpxImage(); img.parse(payload); retu
           url.searchParams.set('models', chunk.join(','));
 
           const res = await fetchTimeout(url.toString(), 25000);
-          if (!res.ok) throw new Error('API-Fehler HTTP ' + res.status);
+          if (!res.ok) { const error = new Error('API-Fehler HTTP ' + res.status); error.status = res.status; throw error; }
           return res.json();
         };
         // Ein automatischer Wiederholungsversuch je Paket (kurze Pause dazwischen)
         const fetchChunkRetry = async (chunk) => {
           try { return await fetchChunk(chunk); }
-          catch (e) { await new Promise(r => setTimeout(r, 900)); return fetchChunk(chunk); }
+          catch (e) { if (e.status === 429) throw e; await new Promise(r => setTimeout(r, 900)); return fetchChunk(chunk); }
         };
 
         // Vorhersage zuerst: Pakete laufen parallel, jedes wird SOFORT nach
@@ -13584,13 +13616,19 @@ return function (payload) { const img = new JpxImage(); img.parse(payload); retu
         const locKey = CURRENT_LOCATION.latitude.toFixed(2) + ',' + CURRENT_LOCATION.longitude.toFixed(2);
         if (!forecast || forecast._loc !== locKey) forecast = null;
         let longestTime = [];
+        let freshPak = false;
         let donePkgs = 0;
         const mergeRes = (res) => {
           if (!res || !res.hourly) return false;
-          if (!forecast) forecast = { ...res, _loc: locKey, hourly: {} };
-          Object.assign(forecast.hourly, res.hourly);
-          forecast.yrFallback = false; // echte Open-Meteo-Daten da — Notbetrieb vorbei
           const t = res.hourly.time;
+          if (!Array.isArray(t) || !t.length || !Object.entries(res.hourly).some(([k, a]) => k.startsWith('temperature_2m_') && Array.isArray(a) && a.some(Number.isFinite))) return false;
+          if (!freshPak) {
+            forecast = { ...res, _loc: locKey, hourly: {}, _fetchedAt: Date.now() };
+            freshPak = true;
+          }
+          if (longestTime.length && t[0] !== longestTime[0]) return false;
+          const { time, ...series } = res.hourly;
+          Object.assign(forecast.hourly, series);
           if (Array.isArray(t) && t.length > longestTime.length) { longestTime = t; forecast.hourly.time = t; }
           return true;
         };
@@ -13609,6 +13647,17 @@ return function (payload) { const img = new JpxImage(); img.parse(payload); retu
         let failed = settled.filter(s => !s.ok);
         let yrFb = false;
 
+        if (!freshPak) {
+          const stored = usableForecastCache(forecast, locKey) ? forecast : readForecastCache(locKey);
+          if (stored) {
+            forecast = { ...stored, _fromCache: true };
+            try { renderTable(); } catch (e) {}
+            setStatus('Live-Modelle nicht erreichbar – zuletzt geladene Modelle werden angezeigt.');
+            loadDwdWarnings();
+            return;
+          }
+          forecast = null;
+        }
         if (!forecast || !forecast.hourly || !Object.keys(forecast.hourly).length) {
           // Totalausfall bei Open-Meteo (z. B. Tageslimit 429): Notbetrieb mit
           // YR.no statt leerer Fehlerseite.
@@ -13637,6 +13686,7 @@ return function (payload) { const img = new JpxImage(); img.parse(payload); retu
         // läuft über dieselben H-Keys, Rest (Konsens, Tabelle, Snapshot) generisch.
         try { if (myRun === forecastRunId && forecast) { if (await loadYrNo()) { try { renderTable(); } catch (e) {} } } } catch (e) {}
 
+        if (freshPak) saveForecastCache(forecast);
         captureVerifSnapshot();
         try { verifDbPushSnaps(); } catch (e) {}
         try { renderTable(); } catch (e) {}
@@ -13649,12 +13699,12 @@ return function (payload) { const img = new JpxImage(); img.parse(payload); retu
           setStatus(`Vorhersage für ${CURRENT_LOCATION.name} aktualisiert — ⚠️ weiter im Notbetrieb (nur YR.no, Open-Meteo-Limit). Lädt morgen automatisch wieder alle Modelle.`);
         } else {
           setStatus(`Vorhersage für ${CURRENT_LOCATION.name} aktualisiert — ${failed.length} Paket(e) fehlen noch. 🔄 für neuen Versuch.`);
-          // Fehlende Pakete einmalig im Hintergrund nachladen
-          setTimeout(async () => {
+          // Fehlende Pakete einmalig nachladen, nicht bei API-Limit.
+          if (failed.some(p => p.err?.status !== 429)) setTimeout(async () => {
             if (myRun !== forecastRunId || loading) return;
             try {
               let fixed = 0;
-              for (const f of failed) {
+              for (const f of failed.filter(p => p.err?.status !== 429)) {
                 try {
                   const res = await fetchChunk(f.chunk);
                   if (myRun === forecastRunId && mergeRes(res)) fixed++;
@@ -13662,6 +13712,7 @@ return function (payload) { const img = new JpxImage(); img.parse(payload); retu
               }
               if (myRun === forecastRunId && forecast) {
                 try { renderTable(); } catch (e) {}
+                if (fixed) saveForecastCache(forecast);
                 setStatus(fixed ? `Vorhersage für ${CURRENT_LOCATION.name} vervollständigt.` : `Vorhersage für ${CURRENT_LOCATION.name} aktualisiert — weiterhin Lücken (🔄 für neuen Versuch).`);
               }
             } catch (e) {}
