@@ -1265,7 +1265,7 @@
     /* Statistik: Datum und Tagesnavigation auf allen Bildschirmgrößen */
     .stats-date-nav {
       display: grid; grid-template-columns: 44px minmax(0, 1fr) 44px;
-      gap: 6px; width: 212px; max-width: 100%; margin-bottom: 10px;
+      gap: 6px; width: 212px; max-width: 100%; margin: 0 auto 10px;
     }
     .stats-date-nav > * { box-sizing: border-box; min-width: 0; min-height: 44px; margin: 0; }
     #statsSection .stats-date-nav .seas-pill { padding: 0; font-size: 20px; color: #f8fafc; }
@@ -1556,12 +1556,10 @@
       #trendSection .trend-footer-consensus { font-size: 9px; }
     }
 
-    .main-view-arrow { display: none; }
     @media (max-width: 767px), (display-mode: standalone), (pointer: coarse) {
-      .header .actions.main-view-actions { display: grid; grid-template-columns: 30px minmax(0, 1fr) 30px; gap: 3px; align-items: center; min-width: 0; width: 100%; }
-      #mainViewTabs { min-width: 0; width: 100%; flex-wrap: nowrap; overflow-x: auto; overflow-y: hidden; touch-action: pan-x pan-y pinch-zoom; scrollbar-width: thin; }
-      #mainViewTabs .tab-btn { flex: 0 0 auto; padding-inline: 9px; touch-action: auto; }
-      .main-view-actions .main-view-arrow { display: inline-flex; padding: 0; min-height: 42px; font-size: 21px; color: #bfdbfe; background: #17283e; }
+      .header .actions.main-view-actions { min-width: 0; width: 100%; }
+      #mainViewTabs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); min-width: 0; width: 100%; gap: 4px; }
+      #mainViewTabs .tab-btn { min-width: 0; min-height: 44px; padding: 5px 4px; white-space: normal; overflow-wrap: anywhere; line-height: 1.2; }
     }
   </style>
 <div class="container">
@@ -1596,7 +1594,6 @@
       </div>
 
       <div class="actions main-view-actions">
-        <button id="mainViewPrevBtn" class="main-view-arrow" type="button" aria-label="Reiter nach links" aria-controls="mainViewTabs">‹</button>
         <div id="mainViewTabs" class="view-switch" role="group" aria-label="Wetteransichten">
           <button id="viewForecastBtn" class="tab-btn active" type="button">✨ Vorhersage</button>
           <button id="viewRadarBtn" class="tab-btn" type="button">🌧️ Wetterradar</button>
@@ -1607,7 +1604,6 @@
           <button id="viewStatsBtn" class="tab-btn" type="button">📊 Statistik</button>
           <button id="viewModelBtn" class="tab-btn" type="button">💻 Modellstatistik</button>
         </div>
-        <button id="mainViewNextBtn" class="main-view-arrow" type="button" aria-label="Reiter nach rechts" aria-controls="mainViewTabs">›</button>
       </div>
     </div>
 
@@ -3811,12 +3807,6 @@
     function setStatus(msg) { $('#status').textContent = msg; }
 
     // Tab Switching
-    const mainViewTabs = $('#mainViewTabs');
-    const moveMainViewTabs = direction => {
-      mainViewTabs.scrollBy({ left: direction * Math.max(90, mainViewTabs.clientWidth * 0.75), behavior: 'auto' });
-    };
-    $('#mainViewPrevBtn').addEventListener('click', () => moveMainViewTabs(-1));
-    $('#mainViewNextBtn').addEventListener('click', () => moveMainViewTabs(1));
     if ($('#viewForecastBtn')) $('#viewForecastBtn').addEventListener('click', () => switchView('forecast'));
     if ($('#viewTableBtn')) $('#viewTableBtn').addEventListener('click', () => switchView('table'));
     if ($('#viewChartBtn')) $('#viewChartBtn').addEventListener('click', () => switchView('chart'));
@@ -10269,22 +10259,23 @@ return function (payload) { const img = new JpxImage(); img.parse(payload); retu
       const aTmax = avg(A.tmax), aTmin = avg(A.tmin);
       const aPrec = avg(A.prec), aSnow = avg(A.snow), aWind = avg(A.wind), aRh = avg(A.rh);
       const recTxt = (k, fmt) => rec[k] ? `${fmt(rec[k].v)} (${rec[k].y})` : '—';
-      // Holzthermometer: Skala und Markierungen verwenden dieselben Verlaufswerte.
+      // Historisches Thermometer: Skala und Markierungen verwenden dieselben Verlaufswerte.
       let lo = Math.floor(Math.min(rec.cold ? rec.cold.v : 0, Number.isFinite(aTmin) ? aTmin : 0));
       let hi = Math.ceil(Math.max(rec.heat ? rec.heat.v : 0, Number.isFinite(aTmax) ? aTmax : 0));
       if (!(hi > lo)) { lo -= 1; hi += 1; }
       const T0 = 56, T1 = 226;
       const yOf = (v) => T1 - (v - lo) / (hi - lo) * (T1 - T0);
       const tempInk = (v) => v < 0 ? "#0047a8" : v > 0 ? "#a51a16" : "#000";
+      const markInk = (v) => v < 0 ? "#7dd3fc" : v > 0 ? "#fca5a5" : "var(--text)";
       const fT = (v) => Number.isFinite(v) ? (Math.round(v * 10) / 10).toString().replace('.', ',') + '°' : '–';
       const marks = [];
-      if (rec.heat) marks.push({ v: rec.heat.v, side: -1, t1: 'Hitzerekord', t2: fT(rec.heat.v), year: rec.heat.y, c: '#ffd19c' });
-      if (Number.isFinite(aTmax)) marks.push({ v: aTmax, side: 1, t1: 'Ø Höchstwert', t2: fT(aTmax), c: '#ffe5bd' });
-      if (Number.isFinite(aTmin)) marks.push({ v: aTmin, side: -1, t1: 'Ø Tiefstwert', t2: fT(aTmin), c: '#ffe5bd' });
-      if (rec.cold) marks.push({ v: rec.cold.v, side: 1, t1: 'Kälterekord', t2: fT(rec.cold.v), year: rec.cold.y, c: '#cbe6ef' });
+      if (rec.heat) marks.push({ v: rec.heat.v, side: -1, t1: 'Hitzerekord', t2: fT(rec.heat.v), year: rec.heat.y, c: '#fca5a5' });
+      if (Number.isFinite(aTmax)) marks.push({ v: aTmax, side: 1, t1: 'Ø Höchstwert', t2: fT(aTmax), c: '#e2bd7d' });
+      if (Number.isFinite(aTmin)) marks.push({ v: aTmin, side: -1, t1: 'Ø Tiefstwert', t2: fT(aTmin), c: '#e2bd7d' });
+      if (rec.cold) marks.push({ v: rec.cold.v, side: 1, t1: 'Kälterekord', t2: fT(rec.cold.v), year: rec.cold.y, c: '#7dd3fc' });
       marks.sort((a, b) => b.v - a.v);
       const lastY = { '-1': -100, '1': -100 };
-      let svgMarks = '', ticks = '', grain = '';
+      let svgMarks = '', ticks = '';
       const svgH = 304;
       for (const m of marks) {
         const y = yOf(m.v).toFixed(1), labelY = Math.max(Number(y), lastY[m.side] + 31);
@@ -10292,8 +10283,8 @@ return function (payload) { const img = new JpxImage(); img.parse(payload); retu
         const x = m.side < 0 ? 96 : 164, pin = m.side < 0 ? 120 : 140;
         svgMarks += `<path d="M${pin} ${y} H${130 + m.side * 28} L${x} ${labelY}" fill="none" stroke="${m.c}" stroke-width="1" opacity=".85"/>` +
           `<circle cx="${pin}" cy="${y}" r="2.1" fill="${m.c}" stroke="#482a18" stroke-width=".8"/>` +
-          `<text x="${x}" y="${labelY - 5}" fill="#000" font-size="11.5" text-anchor="${m.side < 0 ? 'end' : 'start'}">${m.t1}</text>` +
-          `<text x="${x}" y="${labelY + 13}" fill="#000" font-size="12" font-weight="700" text-anchor="${m.side < 0 ? 'end' : 'start'}"><tspan fill="${tempInk(Math.round(m.v * 10) / 10)}">${m.t2}</tspan>${m.year ? ` (${m.year})` : ''}</text>`;
+          `<text x="${x}" y="${labelY - 5}" fill="var(--text)" font-size="11.5" text-anchor="${m.side < 0 ? 'end' : 'start'}">${m.t1}</text>` +
+          `<text x="${x}" y="${labelY + 13}" fill="var(--text)" font-size="12" font-weight="700" text-anchor="${m.side < 0 ? 'end' : 'start'}"><tspan fill="${markInk(Math.round(m.v * 10) / 10)}">${m.t2}</tspan>${m.year ? ` (${m.year})` : ''}</text>`;
       }
       const tick = [1, 2, 5, 10, 20, 50].find(v => (hi - lo) / v <= 11) || 100;
       const fine = tick / (tick === 2 ? 2 : 5);
@@ -10302,28 +10293,16 @@ return function (payload) { const img = new JpxImage(); img.parse(payload); retu
         ticks += `<path d="M145 ${y} h${major ? 11 : 6}" stroke="#63411f" stroke-width="${major ? 1.1 : .6}"/>` +
           (major ? `<text x="116" y="${Number(y) + 3}" text-anchor="end" font-size="9" fill="${tempInk(v)}">${v}</text>` : '');
       }
-      for (let i = 0; i < 44; i++) {
-        const x = 8 + i * 5.7, bend = Math.sin(i * 2.4) * 13, drift = Math.cos(i * 1.7) * 8;
-        grain += `<path d="M${x} 0 C${x + bend} 68 ${x - bend} 94 ${x + drift} 156 S${x + bend + drift} 238 ${x + drift / 2} 304" stroke="${i % 4 === 0 ? '#ffe3ad' : '#261105'}" stroke-width="${i % 5 === 0 ? 1.5 : .65}" opacity="${.08 + (i % 5) * .035}"/>`;
-      }
-      const board = 'M30 6 H230 Q251 6 251 29 V273 Q251 298 226 298 H34 Q9 298 9 273 V29 Q9 6 30 6Z';
       const liquidY = Number.isFinite(aTmax) ? yOf(aTmax) : null;
       const thermo = `<svg id="statsThermoSvg" viewBox="0 0 260 ${svgH}" role="img" aria-labelledby="statsThermoTitle statsThermoDesc" style="width:100%;max-width:270px;height:auto;display:block;margin:0 auto;">
         <title id="statsThermoTitle">Historische Temperaturen</title>
         <desc id="statsThermoDesc">${marks.map(m => m.t1 + ': ' + m.t2 + (m.year ? ` (${m.year})` : '')).join('; ') || 'Keine historischen Temperaturwerte verfügbar.'}</desc>
         <defs>
-          <linearGradient id="statsWalnut"><stop stop-color="#4b2718"/><stop offset=".09" stop-color="#76492e"/><stop offset=".33" stop-color="#57321f"/><stop offset=".56" stop-color="#79482c"/><stop offset=".85" stop-color="#673b24"/><stop offset="1" stop-color="#3f2218"/></linearGradient>
           <linearGradient id="statsBrass" x2="1" y2=".7"><stop stop-color="#93622e"/><stop offset=".24" stop-color="#e2bd7d"/><stop offset=".56" stop-color="#f0d39a"/><stop offset="1" stop-color="#aa773c"/></linearGradient>
           <linearGradient id="statsSpirit"><stop stop-color="#681923"/><stop offset=".38" stop-color="#d83d44"/><stop offset=".68" stop-color="#a32131"/><stop offset="1" stop-color="#571623"/></linearGradient>
-          <clipPath id="statsWoodClip"><path d="${board}"/></clipPath>
         </defs>
-        <path d="${board}" fill="#1e100b" transform="translate(0 3)"/>
-        <path d="${board}" fill="url(#statsWalnut)" stroke="#33190e" stroke-width="2"/>
-        <g clip-path="url(#statsWoodClip)" fill="none">${grain}</g>
-        <rect x="14" y="11" width="232" height="282" rx="17" fill="none" stroke="#b47e50" stroke-opacity=".75"/>
-        <rect x="18" y="15" width="224" height="274" rx="14" fill="none" stroke="#321a0d" stroke-opacity=".65"/>
         <g font-family="Georgia,serif">
-          <text x="130" y="32" text-anchor="middle" fill="#000" font-size="11" font-weight="700" letter-spacing="1.5">THERMOMETER</text>
+          <text x="130" y="32" text-anchor="middle" fill="var(--text)" font-size="11" font-weight="700" letter-spacing="1.5">THERMOMETER</text>
           <rect x="99" y="42" width="62" height="221" rx="19" fill="url(#statsBrass)" stroke="#42291a" stroke-width="1.6"/>
           <rect x="102.5" y="45.5" width="55" height="214" rx="16" fill="none" stroke="#f8dda6" stroke-opacity=".7"/>
           <text x="130" y="52" text-anchor="middle" fill="#000" font-size="8">°C</text>
