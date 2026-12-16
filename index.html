@@ -1493,6 +1493,28 @@
       #currentWeatherPill { font-size: 17px !important; width: 100%; justify-content: center; }
       .chart-card, details, .trend-module { border-radius: 16px; }
     }
+    /* Kompakter Kopfbereich für Handy-Browser und installierte App. */
+    @media (max-width: 600px), (display-mode: standalone) {
+      body:not(.gross) #stationModeRow {
+        display: grid !important; grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr);
+        width: 100%; max-width: 330px; margin-inline: auto; gap: 4px !important;
+      }
+      body:not(.gross) #stationModeRow .station-mode-pill {
+        min-width: 0; padding: 5px 4px; font-size: 11px; white-space: normal !important; line-height: 1.2;
+      }
+      body:not(.gross) #currentWeatherPill {
+        display: grid !important; grid-template-columns: repeat(2, minmax(0, 1fr));
+        width: 100%; max-width: 420px; box-sizing: border-box;
+        font-size: 12px !important; line-height: 1.25; gap: 5px 6px !important; padding: 8px 6px;
+      }
+      body:not(.gross) #currentWeatherPill > span { min-width: 0; overflow-wrap: anywhere; }
+      body:not(.gross) #currentWeatherPill > .weather-separator { display: none; }
+      body:not(.gross) #currentWeatherPill > .weather-observed-at {
+        grid-column: 1 / -1; font-size: 11px; font-weight: 600;
+      }
+      html.app-lock body:not(.gross) #sunMoonLine { white-space: normal; overflow: visible; }
+    }
+
   </style>
 <div class="container">
     <div class="header">
@@ -3309,7 +3331,7 @@
       if (!pill) return;
       const w = obs.w;
       const emo = BS_COND_EMOJI[w.condition] || '🌡️';
-      pill.innerHTML = `<span>${emo} Gemessen: ${fmtSignedDe1(w.temperature)} °C</span> <span>·</span> <span>💦 Taupunkt: ${fmtSignedDe1(w.dew_point)} °C</span> <span>·</span> <span>☁️ Bedeckung: ${Number.isFinite(w.cloud_cover) ? Math.round(w.cloud_cover) + ' %' : '—'}</span> <span>·</span> <span>🌧️ letzte Std.: ${Number.isFinite(w.precipitation_60) ? fmtDe1(w.precipitation_60) + ' mm' : '—'}</span> <span>·</span> <span>💨 Wind: ${Number.isFinite(w.wind_speed_10) ? fmtDe1(w.wind_speed_10) + ' km/h' : '—'}${Number.isFinite(w.wind_gust_speed_10) ? ' · Böen ' + fmtDe1(w.wind_gust_speed_10) + ' km/h' : ''}</span> <span>·</span> <span title="Echte Messung der DWD-Station (kein Modellwert)">🕐 ${obsTimeDe(w.timestamp)} Uhr (${st.name})</span>`;
+      pill.innerHTML = `<span>${emo} Gemessen: ${fmtSignedDe1(w.temperature)} °C</span> <span class="weather-separator">·</span> <span>💦 Taupunkt: ${fmtSignedDe1(w.dew_point)} °C</span> <span class="weather-separator">·</span> <span>☁️ Bedeckung: ${Number.isFinite(w.cloud_cover) ? Math.round(w.cloud_cover) + ' %' : '—'}</span> <span class="weather-separator">·</span> <span>🌧️ letzte Std.: ${Number.isFinite(w.precipitation_60) ? fmtDe1(w.precipitation_60) + ' mm' : '—'}</span> <span class="weather-separator">·</span> <span>💨 Wind: ${Number.isFinite(w.wind_speed_10) ? fmtDe1(w.wind_speed_10) + ' km/h' : '—'}${Number.isFinite(w.wind_gust_speed_10) ? ' · Böen ' + fmtDe1(w.wind_gust_speed_10) + ' km/h' : ''}</span> <span class="weather-separator">·</span> <span class="weather-observed-at" title="Echte Messung der DWD-Station (kein Modellwert)">🕐 ${obsTimeDe(w.timestamp)} Uhr (${st.name})</span>`;
     }
     async function fetchDwdObservation(st) {
       if (!st) return;
@@ -3706,13 +3728,13 @@
     }
 
     // Groß-Modus (Schrift & Felder): NUR App + Handy-Browser.
-    // In der installierten App automatisch an, im Handy-Browser per gespeicherter Wahl.
+    // Auf Handy und in der App kompakt starten; Groß nur nach bewusster Wahl.
     // Auf Desktop-Browsern ist die Funktion komplett deaktiviert.
     try {
       const gb = $('#grossBtn');
       const grossApp = !!(window.matchMedia && matchMedia('(display-mode: standalone)').matches);
       const ua = navigator.userAgent || '';
-      const grossMobile = /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini|Mobile/i.test(ua) ||
+      const grossMobile = matchMedia('(max-width: 600px)').matches || /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini|Mobile/i.test(ua) ||
         ((navigator.maxTouchPoints > 0) && Math.min(window.screen.width, window.screen.height) < 820);
       // App + Handy-Browser: Seite seitlich festsetzen (nicht über den Rand
       // verschiebbar); aktualisiert wird per Runterziehen (nativ) + Auto-Refresh.
@@ -3726,11 +3748,11 @@
           if (gb) { gb.classList.toggle('active', !!on); gb.textContent = on ? '🔠 Klein' : '🔠 Groß'; }
         };
         let gPref = null;
-        try { gPref = storeGet('uiGross_v1'); } catch (e) {}
-        applyGross(gPref === '1' ? true : gPref === '0' ? false : grossApp);
+        try { gPref = storeGet('uiGross_v2'); } catch (e) {}
+        applyGross(gPref === '1');
         if (gb) gb.onclick = () => {
           const on = !document.body.classList.contains('gross');
-          try { storeSet('uiGross_v1', on ? '1' : '0'); } catch (e) {}
+          try { storeSet('uiGross_v2', on ? '1' : '0'); } catch (e) {}
           applyGross(on);
         };
       }
@@ -10916,7 +10938,7 @@ return function (payload) { const img = new JpxImage(); img.parse(payload); retu
       const avgDew = dews.length ? (dews.reduce((a,b)=>a+b,0)/dews.length).toFixed(1) : '—';
       const avgCloud = clouds.length ? Math.round(clouds.reduce((a,b)=>a+b,0)/clouds.length) : '—';
 
-            pill.innerHTML = `<span>🌡️ Aktuell (Modell): ${formattedTemp} °C</span> <span>·</span> <span>💦 Taupunkt: ${avgDew} °C</span> <span>·</span> <span>☁️ Bedeckung: ${avgCloud}%</span> <span>·</span> <span>🌧️ Regen: ${avgRain}%</span> <span>·</span> <span>💨 Wind: ${avgWind} km/h</span>`;
+            pill.innerHTML = `<span>🌡️ Aktuell (Modell): ${formattedTemp} °C</span> <span class="weather-separator">·</span> <span>💦 Taupunkt: ${avgDew} °C</span> <span class="weather-separator">·</span> <span>☁️ Bedeckung: ${avgCloud}%</span> <span class="weather-separator">·</span> <span>🌧️ Regen: ${avgRain}%</span> <span class="weather-separator">·</span> <span>💨 Wind: ${avgWind} km/h</span>`;
     }
 
     // Chart Time Window Buttons
