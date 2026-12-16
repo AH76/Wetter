@@ -1555,6 +1555,14 @@
       #trendSection .trend-bullet-item > span:first-child { width: 15px; height: 15px; font-size: 10px; border-radius: 4px; }
       #trendSection .trend-footer-consensus { font-size: 9px; }
     }
+
+    .main-view-arrow { display: none; }
+    @media (max-width: 767px), (display-mode: standalone), (pointer: coarse) {
+      .header .actions.main-view-actions { display: grid; grid-template-columns: 30px minmax(0, 1fr) 30px; gap: 3px; align-items: center; min-width: 0; width: 100%; }
+      #mainViewTabs { min-width: 0; width: 100%; flex-wrap: nowrap; overflow-x: auto; overflow-y: hidden; touch-action: pan-x pan-y pinch-zoom; scrollbar-width: thin; }
+      #mainViewTabs .tab-btn { flex: 0 0 auto; padding-inline: 9px; touch-action: auto; }
+      .main-view-actions .main-view-arrow { display: inline-flex; padding: 0; min-height: 42px; font-size: 21px; color: #bfdbfe; background: #17283e; }
+    }
   </style>
 <div class="container">
     <div class="header">
@@ -1587,8 +1595,9 @@
         <div id="locSearchDropdown" class="search-dropdown" style="display:none;"></div>
       </div>
 
-      <div class="actions">
-        <div class="view-switch">
+      <div class="actions main-view-actions">
+        <button id="mainViewPrevBtn" class="main-view-arrow" type="button" aria-label="Reiter nach links" aria-controls="mainViewTabs">‹</button>
+        <div id="mainViewTabs" class="view-switch" role="group" aria-label="Wetteransichten">
           <button id="viewForecastBtn" class="tab-btn active" type="button">✨ Vorhersage</button>
           <button id="viewRadarBtn" class="tab-btn" type="button">🌧️ Wetterradar</button>
           <button id="viewChartBtn" class="tab-btn" type="button">📈 Ensemble-Charts</button>
@@ -1598,6 +1607,7 @@
           <button id="viewStatsBtn" class="tab-btn" type="button">📊 Statistik</button>
           <button id="viewModelBtn" class="tab-btn" type="button">💻 Modellstatistik</button>
         </div>
+        <button id="mainViewNextBtn" class="main-view-arrow" type="button" aria-label="Reiter nach rechts" aria-controls="mainViewTabs">›</button>
       </div>
     </div>
 
@@ -3801,6 +3811,12 @@
     function setStatus(msg) { $('#status').textContent = msg; }
 
     // Tab Switching
+    const mainViewTabs = $('#mainViewTabs');
+    const moveMainViewTabs = direction => {
+      mainViewTabs.scrollBy({ left: direction * Math.max(90, mainViewTabs.clientWidth * 0.75), behavior: 'auto' });
+    };
+    $('#mainViewPrevBtn').addEventListener('click', () => moveMainViewTabs(-1));
+    $('#mainViewNextBtn').addEventListener('click', () => moveMainViewTabs(1));
     if ($('#viewForecastBtn')) $('#viewForecastBtn').addEventListener('click', () => switchView('forecast'));
     if ($('#viewTableBtn')) $('#viewTableBtn').addEventListener('click', () => switchView('table'));
     if ($('#viewChartBtn')) $('#viewChartBtn').addEventListener('click', () => switchView('chart'));
