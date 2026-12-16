@@ -1320,6 +1320,11 @@
     /* Nur html.app-lock. Nichts seitlich wischbar – alles passt in die Seitenbreite
        (wer größer will, nutzt Pinch-Zoom). Nebeneinander nur wo es Platz hat. */
     html.app-lock .trend-stat-row { grid-template-columns: repeat(4, 1fr); }
+    @media (max-width: 600px) {
+      .trend-stat-row, html.app-lock .trend-stat-row { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .trend-stat-chip { min-width: 0; }
+      .trend-stat-chip:last-child:nth-child(odd) { grid-column: 1 / -1; }
+    }
     html.app-lock .trend-stat-chip { min-width: 0; }
     html.app-lock .model-grid { grid-template-columns: repeat(2, 1fr); min-width: 0; }
     html.app-lock .model-grid label { min-width: 0; }
