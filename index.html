@@ -730,6 +730,12 @@
       color: #fff;
       border-color: var(--accent);
     }
+    /* Datums-Schaltung in den Linien-Diagramm-Kopfzeilen: Hinweis auf Handy ausblenden (Platz für ◀ ▶) */
+    @media (max-width: 600px) {
+      details[data-verif-sec="lineMax"] summary .verif-hint,
+      details[data-verif-sec="lineMin"] summary .verif-hint,
+      details[data-verif-sec="lineRain"] summary .verif-hint { display:none; }
+    }
     .station-mode-pill {
       font-size: 10px;
       min-height: 30px;
@@ -5137,10 +5143,13 @@
     // Aufklappbare Bereiche in der Treffergenauigkeit: jede Sektion liegt in
     // <details>, der Zustand bleibt ueber Neuzeichnungen erhalten (Auf/Zu
     // rendert nicht neu, nur onclick-Merkung via wireVerifSec).
-    function verifSec(id, title, inner) {
+    function verifSec(id, title, inner, headExtra) {
+      const hint = `<span class="verif-hint" style="font-size:11px;font-weight:400;color:var(--text-muted);flex:0 0 auto;">(Daten ein-/ausklappen)</span>`;
+      const sum = headExtra
+        ? `<summary style="font-size:13px;font-weight:700;color:#fff;margin:12px 0 4px;cursor:pointer;display:flex;align-items:center;gap:8px;flex-wrap:wrap;">${title}<span style="flex:1 1 8px;"></span>${headExtra}<span style="flex:1 1 8px;"></span>${hint}</summary>`
+        : `<summary style="font-size:13px;font-weight:700;color:#fff;margin:12px 0 4px;cursor:pointer;">${title} ${hint}</summary>`;
       return `<details data-verif-sec="${id}"${verifSecOpen[id] ? ' open' : ''} style="margin:0 0 4px;">` +
-        `<summary style="font-size:13px;font-weight:700;color:#fff;margin:12px 0 4px;cursor:pointer;">${title} <span style="font-size:11px;font-weight:400;color:var(--text-muted);">(Daten ein-/ausklappen)</span></summary>` +
-        inner + `</details>`;
+        sum + inner + `</details>`;
     }
     function wireVerifSec(root) {
       (root || document).querySelectorAll('[data-verif-sec]').forEach(d => {
@@ -5158,6 +5167,89 @@
           } catch (e) {}
         };
       });
+    }
+    // Datums-Schaltung: Datensätze je (Modell, Zieltage, Vorlauf) wie in
+    // scoreVerif, aber einzeln gespeichert — daraus wird die Wertung für
+    // "Stand bis Datum" neu gebaut (nur Prognoselaeufe bis zu diesem Datum).
+    function buildVerifRecords(snaps, truthDays) {
+      const recs = [];
+      for (const [run, models] of Object.entries(snaps || {})) {
+        const entries = Object.entries(models).filter(([mid]) => mid !== VERIF_MODEL_MEAN);
+        entries.unshift([VERIF_MODEL_MEAN, verifMeanForecast(models)]);
+        for (const [mid, per] of entries) {
+          for (const [tgt, vals] of Object.entries(per || {})) {
+            const obs = truthDays && truthDays[tgt];
+            if (!obs || !vals) continue;
+            const lead = Math.round((new Date(tgt + 'T12:00:00Z') - new Date(run + 'T12:00:00Z')) / 86400000);
+            if (!(lead >= 1 && lead <= VERIF_MAX_LEAD)) continue;
+            const oMean = (obs[0] + obs[1]) / 2;
+            const oMax = VERIF_DAILY_MEAN_IDS.includes(mid) ? oMean : obs[0];
+            const oMin = VERIF_DAILY_MEAN_IDS.includes(mid) ? oMean : obs[1];
+            if (!Number.isFinite(vals[0]) || !Number.isFinite(vals[1])) continue;
+            const eMax = Math.abs(vals[1] - oMax), eMin = Math.abs(vals[0] - oMin);
+            const r = { mid, run, target: tgt, lead, eMax, eMin, bMax: vals[1] - oMax, bMin: vals[0] - oMin, hitMax: eMax <= VERIF_TEMP_HIT ? 1 : 0, hitMin: eMin <= VERIF_TEMP_HIT ? 1 : 0, fMax: vals[1], oMax, fMin: vals[0], oMin, pN: 0, rf: 0, ro: 0, precH: 0, tp: 0 };
+            if (vals[2] != null && Number.isFinite(obs[2])) {
+              const fR = vals[2] >= VERIF_RAIN_MM, oR = obs[2] >= VERIF_RAIN_MM;
+              r.pN = 1;
+              if (fR) r.rf = 1;
+              if (oR) r.ro = 1;
+              if (fR === oR) { r.precH = 1; if (fR) r.tp = 1; }
+            }
+            recs.push(r);
+          }
+        }
+      }
+      return recs;
+    }
+    function aggFromVerifRecords(records, upto) {
+      const agg = {};
+      for (const r of records || []) {
+        if (upto && r.run > upto) continue;
+        const a = agg[r.mid] = agg[r.mid] || {};
+        const L = a[r.lead] = a[r.lead] || { n: 0, tmax: 0, tmin: 0, tmaxB: 0, tminB: 0, pN: 0, tmaxH: 0, tminH: 0, precH: 0, rf: 0, ro: 0, tp: 0, fMax: 0, oMax: 0, fMin: 0, oMin: 0 };
+        L.n++;
+        L.tmax += r.eMax; L.tmin += r.eMin; L.tmaxB += r.bMax; L.tminB += r.bMin;
+        L.tmaxH += r.hitMax; L.tminH += r.hitMin;
+        L.fMax += r.fMax; L.oMax += r.oMax; L.fMin += r.fMin; L.oMin += r.oMin;
+        L.pN += r.pN; L.rf += r.rf; L.ro += r.ro; L.precH += r.precH; L.tp += r.tp;
+      }
+      finalizeVerifAgg(agg);
+      return agg;
+    }
+    function verifLineDateControl() {
+      const list = Array.isArray(verifLineDates) ? verifLineDates : [];
+      if (!list.length) return '';
+      const cur = (verifLineDate != null && verifLineDate >= list[0]) ? verifLineDate : null;
+      const cnt = cur ? list.filter(d => d <= cur).length : list.length;
+      const lab = cur ? `bis ${cur.split('-').reverse().join('.')}` : 'Gesamt';
+      const btn = (act, txt, title, on) => `<button type="button" class="seas-pill${on ? ' active' : ''}" data-verif-linedate="${act}" title="${title}" aria-label="${title}" style="padding:2px 9px;">${txt}</button>`;
+      return `<span style="display:inline-flex;align-items:center;gap:4px;margin-left:10px;">` +
+        `<span style="font-size:12px;color:var(--text-muted);">📅</span>` +
+        btn('prev', '◀', 'Älteres Datum — Kurve aus weniger Tagen', false) +
+        `<span style="font-size:12px;color:#fff;white-space:nowrap;">${lab} <span style="color:var(--text-muted);font-size:11px;">· ${cnt}/${list.length} Tage</span></span>` +
+        btn('next', '▶', 'Neueres Datum — Kurve aus mehr Tagen', false) +
+        (cur ? btn('all', 'Gesamt', 'Alle Tage anzeigen', true) : '') +
+        `</span>`;
+    }
+    function verifAddDays(iso, delta) {
+      const d = new Date(iso + 'T12:00:00Z');
+      d.setUTCDate(d.getUTCDate() + delta);
+      return String(d.getUTCFullYear()).padStart(4, '0') + '-' + String(d.getUTCMonth() + 1).padStart(2, '0') + '-' + String(d.getUTCDate()).padStart(2, '0');
+    }
+    function stepVerifLineDate(act) {
+      const list = Array.isArray(verifLineDates) ? verifLineDates : [];
+      if (!list.length) return;
+      const cur = (verifLineDate != null && verifLineDate >= list[0]) ? verifLineDate : null;
+      if (act === 'all') verifLineDate = null;
+      else if (act === 'prev') {
+        // Kalenderlaufend: einen Tag zurueck, fruehester Lauf bleibt das Minimum.
+        verifLineDate = cur == null ? list[list.length - 1] : (verifAddDays(cur, -1) < list[0] ? list[0] : verifAddDays(cur, -1));
+      } else if (act === 'next') {
+        // Datum immer weiter fuehren: ohne Grenze in die Zukunft (die Kurve
+        // bleibt gleich, bis neue Laeufe dazukommen). Aus Gesamt heraus: heute.
+        verifLineDate = cur == null ? verifLocDate(0) : verifAddDays(cur, 1);
+      } else return;
+      refreshVerifLine();
     }
     function verifLineSvg(agg, mids, isHit, kind, colors, xMax) {
       const wantMax = kind !== 'min' && kind !== 'rain';
@@ -5267,11 +5359,24 @@
       return s + `</svg>`;
     }
     function verifLineBlock(agg) {
-      const rank = verifLineRank(agg);
+      // Datums-Ansicht: Kurven nur aus Prognoselaeufen bis zum gewaehlten Datum
+      // (komplette Kurve veraendert sich je nach Datum); Gesamt = alle Tage.
+      let aggUse = agg;
+      const recs = Array.isArray(verifLineRecords) ? verifLineRecords : null;
+      const dates = Array.isArray(verifLineDates) ? verifLineDates : [];
+      if (verifLineDate != null && recs && dates.length && verifLineDate >= dates[0]) aggUse = aggFromVerifRecords(recs, verifLineDate);
+      else if (verifLineDate != null) verifLineDate = null;
+      const dateNote = verifLineDate
+        ? `<div style="font-size:12px;color:#facc15;margin:0 0 6px;">📅 Stand bis ${verifLineDate.split('-').reverse().join('.')}: Die Kurven unten werden nur aus den Prognoseläufen bis zu diesem Datum berechnet (Rohdaten) — mit ◀ ▶ siehst du, wie sich ihr Verlauf ueber die Zeit veraendert hat.</div>`
+        : '';
+      const dateCtl = verifLineDateControl();
+      const rank = verifLineRank(aggUse);
       if (!rank.length) return '';
-      const mids = (Array.isArray(verifLineSel) ? verifLineSel : []).filter(m => agg[m]);
+      const mids = (Array.isArray(verifLineSel) ? verifLineSel : []).filter(m => aggUse[m]);
       const isHit = verifLineMetric === 'hit';
       let maxLead = 0;
+      // T-Achse immer gleich lassen: fester Bereich aus der Gesamt-Sicht,
+      // auch in der Datums-Ansicht (dort endet die Kurve nur frueher).
       for (const a of Object.values(agg)) for (const [ld, L] of Object.entries(a)) { const v = +ld; if (v > maxLead && L && L.n) maxLead = v; }
       const az = rank.slice().sort((a, b) => verifMeanFirst(a.mid, b.mid) || verifModelLabel(a.mid).label.localeCompare(verifModelLabel(b.mid).label, 'de'));
       const pal = {};
@@ -5283,7 +5388,7 @@
       }).join('');
       return `<details data-verif-sec="line"${verifSecOpen.line ? ' open' : ''} style="margin:0 0 4px;">` +
         `<summary style="font-size:13px;font-weight:700;color:#fff;margin:12px 0 4px;cursor:pointer;">📈 Treffer je Vorhersagetag — jedes Modell als Linie (Tmax, Tmin &amp; Niederschlagvorhersage ja/nein) <span style="font-size:11px;font-weight:400;color:var(--text-muted);">(Daten ein-/ausklappen)</span></summary>` +
-        `<div style="font-size:12px;color:var(--text-muted);margin:0 0 6px;">Jede Farbe = ein Modell über alle Vorhersagetage (Tag 1 bis Tag ${maxLead}). 0 °C Abweichung bzw. 100 % Treffer = genau getroffen. Niederschlag zählt binär als Vorhersage ja/nein (≥ 1 mm): Treffer-Ansicht = richtig %, Ø-Ung.-Ansicht = erkannt %. Regen-Punkte gibt es nur an Vorhersagetagen mit gemessenem Regen — Treffer bei 0 % liegen als Punkte auf der Nulllinie, Linien entstehen ab 2 Regentagen. Gestrichelt: Mittel der verfügbaren Prognosen, unabhängig von der Linienauswahl. EC46/SEAS5 fließen nur beim Regen ein; das Mittel wird für Tage mit Tmin-/Tmax-Prognosen geprüft.</div>` +
+        `<div style="font-size:12px;color:var(--text-muted);margin:0 0 6px;">Jede Farbe = ein Modell über alle Vorhersagetage (Tag 1 bis Tag ${maxLead}). 0 °C Abweichung bzw. 100 % Treffer = genau getroffen. Niederschlag zählt binär als Vorhersage ja/nein (≥ 1 mm): Treffer-Ansicht = richtig %, Ø-Ung.-Ansicht = erkannt %. Regen-Punkte gibt es nur an Vorhersagetagen mit gemessenem Regen — Treffer bei 0 % liegen als Punkte auf der Nulllinie, Linien entstehen ab 2 Regentagen. Gestrichelt: Mittel der verfügbaren Prognosen, unabhängig von der Linienauswahl. EC46/SEAS5 fließen nur beim Regen ein; das Mittel wird für Tage mit Tmin-/Tmax-Prognosen geprüft. Über 📅 Stand bis in der Kopfzeile der Diagramme schaltest du das Datum durch: Die Kurven werden dann nur aus den Prognoseläufen bis zu diesem Datum berechnet — so siehst du, wie sich der Verlauf der kompletten Kurven über die Zeit verändert hat. „Gesamt“ zeigt alle Tage. Das Datum lässt sich auch über den letzten gespeicherten Lauf hinaus immer weiter schalten.</div>` +
         `<div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin:0 0 6px;">` +
         `<button type="button" class="seas-pill" data-verif-line="all">Alle</button>` +
         `<button type="button" class="seas-pill" data-verif-line="none">Keine</button>` +
@@ -5292,13 +5397,14 @@
         `<button type="button" class="seas-pill${isHit ? ' active' : ''}" data-verif-linem="hit">Treffer %</button>` +
         `</div>` +
         `<div style="display:flex;gap:6px;flex-wrap:wrap;margin:0 0 8px;">${pills}</div>` +
+        dateNote +
         (mids.length
           ? verifSec('lineMax', '🌡️ Tmax, Abweichung',
-            verifLineSvg(agg, mids, isHit, 'max', pal, maxLead)) +
+            verifLineSvg(aggUse, mids, isHit, 'max', pal, maxLead), dateCtl) +
             verifSec('lineMin', '❄️ Tmin, Abweichung',
-            verifLineSvg(agg, mids, isHit, 'min', pal, maxLead)) +
+            verifLineSvg(aggUse, mids, isHit, 'min', pal, maxLead), dateCtl) +
             verifSec('lineRain', isHit ? '🌧️ Niederschlagvorhersage ja/nein – richtig %' : '🌧️ Niederschlagvorhersage ja/nein – erkannt %',
-            verifLineSvg(agg, mids, isHit, 'rain', pal, maxLead))
+            verifLineSvg(aggUse, mids, isHit, 'rain', pal, maxLead), dateCtl)
           : `<div style="font-size:12px;color:var(--text-muted);">Kein Modell gewählt — tippe oben auf ein Modell (oder „Alle").</div>`) +
         `<div style="font-size:11px;color:var(--text-muted);margin:6px 0 0;">Farbe = Modell (Auswahl oben) · je Diagramm eigene Skala · bei bis zu 8 gewählten Modellen stehen die Werte direkt an den Punkten · exakt übereinanderliegende Punkte tragen die Modellanzahl (×N)</div>` +
         `</details>`;
@@ -5331,6 +5437,12 @@
       });
       document.querySelectorAll('#verifLineWrap [data-verif-linem]').forEach(b => {
         b.onclick = () => { verifLineMetric = b.dataset.verifLinem; refreshVerifLine(); };
+      });
+      document.querySelectorAll('#verifLineWrap [data-verif-linedate]').forEach(b => {
+        b.onclick = (e) => {
+          if (e) { e.preventDefault(); e.stopPropagation(); }
+          stepVerifLineDate(b.dataset.verifLinedate);
+        };
       });
       wireVerifSec(document);
     }
@@ -5375,7 +5487,7 @@
     }
     let verifOvPicked = false;
     let verifRunning = false, verifLeadSel = 1, verifOvModel = null, verifBestOverall = null, verifBestLeads = null;
-    let verifLineSel = null, verifLineLoc = null, verifLineMetric = 'err', verifLastAgg = null;
+    let verifLineSel = null, verifLineLoc = null, verifLineMetric = 'err', verifLineDate = null, verifLineRecords = [], verifLineDates = [], verifLastAgg = null;
     let verifSort = { best: { k: 'lead', d: 1 }, rank: { k: 'mTemp', d: 1 }, tot: { k: 'mTemp', d: 1 }, ov: { k: 'ld', d: 1 }, t3: { k: 'mean', d: 1 } };
     let verifSecOpen = { best: 0, bestrank: 0, tot: 0, ov: 0, line: 0, lineMax: 0, lineMin: 0, lineRain: 0, t3: 0 };
     // Sortierbare Spalten in den Verifikationstabellen: Klick auf eine
@@ -5498,8 +5610,17 @@
         const pairs = finalizeVerifAgg(agg);
         verifLastAgg = agg;
         try {
+          const recSnaps = {};
+          if (remoteRuns) for (const [run, models] of Object.entries(remoteRuns)) recSnaps[run] = Object.assign({}, models);
+          for (const [run, models] of Object.entries(snaps)) recSnaps[run] = Object.assign({}, recSnaps[run] || {}, models);
+          verifLineRecords = buildVerifRecords(recSnaps, truth.days || {});
+          const dset = {};
+          for (const r of verifLineRecords) dset[r.run] = 1;
+          verifLineDates = Object.keys(dset).sort();
+        } catch (e) { verifLineRecords = []; verifLineDates = []; }
+        try {
           const vlk = verifShowLocKey();
-          if (verifLineLoc !== vlk) { verifLineLoc = vlk; verifLineSel = null; }
+          if (verifLineLoc !== vlk) { verifLineLoc = vlk; verifLineSel = null; verifLineDate = null; }
           if (!Array.isArray(verifLineSel)) verifLineSel = verifLineRank(agg).map(r => r.mid);
           else verifLineSel = verifLineSel.filter(m => agg[m]);
         } catch (e) { if (!Array.isArray(verifLineSel)) verifLineSel = []; }
