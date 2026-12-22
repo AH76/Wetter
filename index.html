@@ -2386,22 +2386,48 @@
     </div>
     <script>
       // Direktlink zu den Quellen (#quellen / #sourcesCard): Beim Laden aendert sich die
-      // Seitenhoehe durch nachladende Daten/Diagramme noch, daher mehrfach zum Abschnitt scrollen.
+      // Seitenhoehe durch nachladende Daten/Diagramme noch lange. Solange der Direktlink
+      // aktiv ist, die Quellenkarte daher im Bild halten, bis die Seite stabil geladen ist.
+      // Sobald der Nutzer selbst scrollt (Rad/Touch/Tastatur), hoert die Verankerung sofort auf.
       (function () {
-        function scrollOnce() {
-          var el = document.getElementById('sourcesCard');
-          if (!el) return;
+        var active = false, timer = null, stable = 0, lastTop = null, started = 0;
+        function isHash() { return location.hash === '#quellen' || location.hash === '#sourcesCard'; }
+        function card() { return document.getElementById('sourcesCard'); }
+        function near() {
+          var el = card(); if (!el) return false;
           var r = el.getBoundingClientRect();
-          if (!(r.top >= 0 && r.top < window.innerHeight * 0.6)) el.scrollIntoView({ block: 'start' });
+          return r.top >= -40 && r.top < window.innerHeight * 0.6;
         }
-        function zuQuellen() {
-          if (location.hash !== '#quellen' && location.hash !== '#sourcesCard') return;
+        function scrollOnce() {
+          var el = card(); if (!el) return;
+          if (!near()) el.scrollIntoView({ block: 'start' });
+        }
+        function stop() { active = false; if (timer) { clearInterval(timer); timer = null; } }
+        function tick() {
+          if (!active) return;
+          if (!isHash()) { stop(); return; }
+          var el = card(); if (!el) return;
+          var top = Math.round(el.getBoundingClientRect().top);
+          if (lastTop !== null && Math.abs(top - lastTop) < 2) stable++; else stable = 0;
+          lastTop = top;
+          var sunEl = document.querySelector('#sunMoonLine');
+          var loaded = document.readyState === 'complete' && sunEl && sunEl.textContent.indexOf('Tageslänge') >= 0;
+          if (!near()) scrollOnce();
+          if (loaded && near() && stable >= 4) { stop(); return; }
+          if (Date.now() - started > 45000) stop();
+        }
+        function start() {
+          if (!isHash()) return;
+          started = Date.now(); stable = 0; lastTop = null;
+          if (active) { scrollOnce(); return; }
+          active = true;
           scrollOnce();
-          [400, 1200, 2500, 4500, 7000].forEach(function (ms) { setTimeout(scrollOnce, ms); });
+          timer = setInterval(tick, 400);
+          ['wheel', 'touchstart', 'keydown'].forEach(function (ev) { window.addEventListener(ev, stop, { passive: true, once: true }); });
         }
-        window.addEventListener('hashchange', zuQuellen);
-        window.addEventListener('load', zuQuellen);
-        zuQuellen();
+        window.addEventListener('hashchange', start);
+        window.addEventListener('load', start);
+        start();
       })();
     </script>
     <footer style="margin-top: 24px; padding-top: 14px; border-top: 1px solid var(--border); font-size: 11px; color: var(--text-muted); display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px;">
