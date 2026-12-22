@@ -2384,6 +2384,26 @@
           (siehe Datenschutz &amp; Impressum).</p>
       </div>
     </div>
+    <script>
+      // Direktlink zu den Quellen (#quellen / #sourcesCard): Beim Laden aendert sich die
+      // Seitenhoehe durch nachladende Daten/Diagramme noch, daher mehrfach zum Abschnitt scrollen.
+      (function () {
+        function scrollOnce() {
+          var el = document.getElementById('sourcesCard');
+          if (!el) return;
+          var r = el.getBoundingClientRect();
+          if (!(r.top >= 0 && r.top < window.innerHeight * 0.6)) el.scrollIntoView({ block: 'start' });
+        }
+        function zuQuellen() {
+          if (location.hash !== '#quellen' && location.hash !== '#sourcesCard') return;
+          scrollOnce();
+          [400, 1200, 2500, 4500, 7000].forEach(function (ms) { setTimeout(scrollOnce, ms); });
+        }
+        window.addEventListener('hashchange', zuQuellen);
+        window.addEventListener('load', zuQuellen);
+        zuQuellen();
+      })();
+    </script>
     <footer style="margin-top: 24px; padding-top: 14px; border-top: 1px solid var(--border); font-size: 11px; color: var(--text-muted); display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px;">
       <div><span id="footLocName">Altenburg</span> Wettermodelle · Basierend auf Open-Meteo Multi-Model API · <span id="footModelCount">–</span> globale &amp; regionale Rechenmodelle · Die Seite wurde mit KI generiert</div>
       <div style="display: flex; gap: 12px; align-items: center;">
