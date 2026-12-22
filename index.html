@@ -2386,48 +2386,68 @@
     </div>
     <script>
       // Direktlink zu den Quellen (#quellen / #sourcesCard): Beim Laden aendert sich die
-      // Seitenhoehe durch nachladende Daten/Diagramme noch lange. Solange der Direktlink
-      // aktiv ist, die Quellenkarte daher im Bild halten, bis die Seite stabil geladen ist.
-      // Sobald der Nutzer selbst scrollt (Rad/Touch/Tastatur), hoert die Verankerung sofort auf.
+      // Seitenhoehe durch nachladende Daten/Diagramme lange. Wird die Seite mit diesem Link
+      // geoeffnet, wandert die Quellenkarte daher ganz nach oben (dort kann sie nichts
+      // wegschieben) und bleibt im Bild, bis der Nutzer selbst scrollt oder 60 s um sind.
+      // Der Knopf oben setzt die Karte wieder an ihren Platz zurueck.
       (function () {
-        var active = false, timer = null, stable = 0, lastTop = null, started = 0;
+        var active = false, timer = null, started = 0, relocated = false, origParent = null, origNext = null;
         function isHash() { return location.hash === '#quellen' || location.hash === '#sourcesCard'; }
         function card() { return document.getElementById('sourcesCard'); }
         function near() {
           var el = card(); if (!el) return false;
           var r = el.getBoundingClientRect();
-          return r.top >= -40 && r.top < window.innerHeight * 0.6;
+          return r.top >= -40 && r.top < window.innerHeight * 0.35;
         }
-        function scrollOnce() {
+        function scrollHome() {
           var el = card(); if (!el) return;
-          if (!near()) el.scrollIntoView({ block: 'start' });
+          if (!near()) { if (relocated) window.scrollTo(0, 0); else el.scrollIntoView({ block: 'start' }); }
         }
         function stop() { active = false; if (timer) { clearInterval(timer); timer = null; } }
+        function restore() {
+          var el = card(); stop();
+          if (el && origParent) origParent.insertBefore(el, origNext);
+          var w = document.getElementById('quellenTopBar'); if (w) w.remove();
+          relocated = false;
+          history.replaceState(null, '', location.pathname + location.search);
+          window.scrollTo(0, 0);
+        }
+        function relocate() {
+          var el = card(); if (!el || relocated) return;
+          var cont = document.querySelector('.container'); if (!cont) return;
+          origParent = el.parentElement; origNext = el.nextSibling;
+          var wrap = document.createElement('div');
+          wrap.id = 'quellenTopBar';
+          wrap.style.cssText = 'display:flex;justify-content:flex-end;margin:10px 0 8px 0;';
+          var btn = document.createElement('button');
+          btn.type = 'button';
+          btn.textContent = '✕ Zur Wetteransicht';
+          btn.style.cssText = 'background:#1e293b;color:#e2e8f0;border:1px solid #38bdf8;border-radius:999px;padding:6px 14px;cursor:pointer;font-weight:600;font-size:13px;';
+          btn.addEventListener('click', restore);
+          wrap.appendChild(btn);
+          cont.insertBefore(wrap, cont.firstChild);
+          cont.insertBefore(el, wrap.nextSibling);
+          relocated = true;
+        }
         function tick() {
           if (!active) return;
           if (!isHash()) { stop(); return; }
-          var el = card(); if (!el) return;
-          var top = Math.round(el.getBoundingClientRect().top);
-          if (lastTop !== null && Math.abs(top - lastTop) < 2) stable++; else stable = 0;
-          lastTop = top;
-          var sunEl = document.querySelector('#sunMoonLine');
-          var loaded = document.readyState === 'complete' && sunEl && sunEl.textContent.indexOf('Tageslänge') >= 0;
-          if (!near()) scrollOnce();
-          if (loaded && near() && stable >= 4) { stop(); return; }
-          if (Date.now() - started > 45000) stop();
+          scrollHome();
+          if (Date.now() - started > 60000) stop();
         }
-        function start() {
+        function start(deep) {
           if (!isHash()) return;
-          started = Date.now(); stable = 0; lastTop = null;
-          if (active) { scrollOnce(); return; }
+          if (deep) relocate();
+          started = Date.now();
+          if (active) { scrollHome(); return; }
           active = true;
-          scrollOnce();
-          timer = setInterval(tick, 400);
-          ['wheel', 'touchstart', 'keydown'].forEach(function (ev) { window.addEventListener(ev, stop, { passive: true, once: true }); });
+          scrollHome();
+          timer = setInterval(tick, 300);
+          ['wheel', 'touchstart', 'pointerdown', 'keydown'].forEach(function (ev) { window.addEventListener(ev, stop, { passive: true, once: true }); });
         }
-        window.addEventListener('hashchange', start);
-        window.addEventListener('load', start);
-        start();
+        window.addEventListener('hashchange', function () { start(false); });
+        window.addEventListener('load', function () { start(true); });
+        start(true);
       })();
     </script>
     <footer style="margin-top: 24px; padding-top: 14px; border-top: 1px solid var(--border); font-size: 11px; color: var(--text-muted); display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px;">
