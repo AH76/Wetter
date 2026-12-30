@@ -12622,14 +12622,18 @@ return function (payload) { const img = new JpxImage(); img.parse(payload); retu
       const wxIcon = (h, x, y) => {
         const code = h.code, mm = h.mm || 0, prob = h.prob || 0, t = h.temp;
         const day = isDayHour(h);
-        const snow = (code >= 71 && code <= 77) || code === 85 || code === 86 || (mm > 0.049 && Number.isFinite(t) && t <= 0.5);
-        const storm = !snow && code >= 95 && code <= 99;
-        const rain = !snow && !storm && (mm > 0.049 || (code >= 51 && code <= 67) || (code >= 80 && code <= 82));
+        const wetShare = Number.isFinite(h.wet) ? h.wet : null;
+        // WMO-Codes einzelner Modelle melden oft schon bei Spuren/Nieselregen Regen,
+        // obwohl die Regenwahrscheinlichkeit gering ist: Niederschlags-Icons erst ab
+        // nennenswerter Wahrscheinlichkeit oder messbarer Menge zeigen.
+        const precipRelevant = prob >= 25 || mm >= 0.2 || (wetShare !== null && wetShare >= 0.4);
+        const snow = precipRelevant && ((code >= 71 && code <= 77) || code === 85 || code === 86 || ((mm > 0.049 || code >= 66) && Number.isFinite(t) && t <= 0.5));
+        const storm = precipRelevant && !snow && code >= 95 && code <= 99;
+        const rain = precipRelevant && !snow && !storm && (mm >= 0.1 || (code >= 51 && code <= 67) || (code >= 80 && code <= 82));
         const fog = !snow && !storm && !rain && (code === 45 || code === 48);
         const cloudy = !snow && !storm && !rain && !fog && (code === 3 || prob >= 50);
         const partly = !snow && !storm && !rain && !fog && !cloudy && (code === 1 || code === 2 || prob >= 20);
-        const wetShare = Number.isFinite(h.wet) ? h.wet : null;
-        const mixed = wetShare !== null && wetShare >= 0.25 && wetShare <= 0.75 && !snow && !storm && (rain || cloudy || partly || code === 0);
+        const mixed = wetShare !== null && wetShare >= 0.4 && wetShare <= 0.75 && !storm && (rain || snow) && (rain || cloudy || partly || code === 0);
         const kind = mixed ? 'mixed' : snow ? (rain ? 'sleet' : 'snow') : storm ? 'storm' : rain ? (mm >= 2.5 ? 'rain' : 'drizzle') : fog ? 'fog' : cloudy ? 'cloud' : partly ? (day ? 'partly-day' : 'partly-night') : (day ? 'sun' : 'moon');
         return wxUse(kind, x, y, 26, mixed ? h.wetN + ' von ' + h.wetTot + ' Modellen mit Regen' : '');
       };
